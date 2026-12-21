@@ -1,0 +1,26 @@
+# Build artifacts
+engine/build/
+*.exe
+*.obj
+*.o
+*.pdb
+
+# Node / Next.js
+node_modules/
+server/node_modules/
+web/node_modules/
+web/.next/
+web/out/
+
+# Runtime data (crawled pages, generated indices, logs)
+data/raw/*
+data/index/*
+data/logs/*
+!data/raw/.gitkeep
+!data/index/.gitkeep
+!data/logs/.gitkeep
+
+# Env & local secrets
+.env
+.env.local
+*.log

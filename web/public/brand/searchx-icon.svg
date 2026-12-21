@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="SearchX Emblem">
+  <!-- Minimalist ruled registration mark inspired by archival index folios -->
+  <rect x="6" y="6" width="52" height="52" rx="4" stroke="#242424" stroke-width="2.5"/>
+  <path d="M18 18L46 46M46 18L18 46" stroke="#242424" stroke-width="3.2" stroke-linecap="butt"/>
+  <circle cx="32" cy="32" r="4.5" fill="#A64B35"/>
+  <path d="M12 18V12H18M46 12H52V18M52 46V52H46M18 52H12V46" stroke="#DEDAD1" stroke-width="1.5"/>
+</svg>

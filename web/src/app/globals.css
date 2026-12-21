@@ -1,0 +1,44 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+  --bg: #F7F5F0;
+  --surface: #FFFFFF;
+  --ink: #242424;
+  --muted: #77736C;
+  --rule: #DEDAD1;
+  --rule-strong: #C5BFB4;
+  --accent: #A64B35;
+  --accent-hover: #8D3E2B;
+}
+
+html,
+body {
+  background-color: var(--bg);
+  color: var(--ink);
+  @apply antialiased;
+}
+
+::selection {
+  background-color: rgba(166, 75, 53, 0.18);
+  color: #242424;
+}
+
+/* Warm, restrained keyword highlight inside editorial search results */
+.sx-highlight {
+  background-color: rgba(166, 75, 53, 0.13);
+  color: #7D3321;
+  border-radius: 2px;
+  padding: 0 2px;
+  font-weight: 500;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
