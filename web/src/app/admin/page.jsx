@@ -214,7 +214,7 @@ export default function AdminDashboard() {
               />
               <button
                 type="submit"
-                className="rounded-[3px] bg-ink px-4 py-2 text-xs font-medium text-white hover:bg-[#3A3A3A]"
+                className="rounded-[3px] bg-ink px-4 py-2 text-xs font-medium text-paper transition-opacity hover:opacity-90"
               >
                 Unlock
               </button>
@@ -353,7 +353,7 @@ export default function AdminDashboard() {
                 type="button"
                 disabled={busy !== ''}
                 onClick={handleReindex}
-                className="rounded-[3px] border border-ink bg-surface px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-ink hover:text-white disabled:opacity-50"
+                className="rounded-[3px] border border-ink bg-surface px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-ink hover:text-paper disabled:opacity-50"
               >
                 {busy === 'reindex' ? 'Reindexing…' : 'PageRank + Reindex'}
               </button>
@@ -441,7 +441,7 @@ export default function AdminDashboard() {
               <button
                 type="submit"
                 disabled={busy !== ''}
-                className="w-full rounded-[3px] bg-ink py-2.5 text-xs font-medium text-white transition-colors hover:bg-[#3A3A3A] disabled:opacity-50"
+                className="w-full rounded-[3px] bg-ink py-2.5 text-xs font-medium text-paper transition-opacity hover:opacity-90 disabled:opacity-50"
               >
                 {busy === 'crawl' ? 'Crawling & reindexing…' : 'Start crawl pipeline'}
               </button>

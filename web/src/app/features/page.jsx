@@ -70,7 +70,7 @@ export default function FeaturesPage() {
         <div className="mt-10 flex flex-wrap gap-3">
           <Link
             href="/docs"
-            className="rounded-[3px] bg-ink px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#3A3A3A]"
+            className="rounded-[3px] bg-ink px-4 py-2 text-xs font-medium text-paper transition-opacity hover:opacity-90"
           >
             API documentation
           </Link>

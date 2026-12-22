@@ -59,7 +59,7 @@ export function LatencyBarChart({ recentQueries = [] }) {
               key={`${q.query}-${idx}`}
               className="group relative flex h-full flex-1 flex-col items-center justify-end"
             >
-              <div className="pointer-events-none absolute -top-6 hidden whitespace-nowrap rounded-[2px] bg-ink px-1.5 py-0.5 font-mono text-[10px] text-white group-hover:block">
+              <div className="pointer-events-none absolute -top-6 hidden whitespace-nowrap rounded-[2px] bg-ink px-1.5 py-0.5 font-mono text-[10px] text-paper group-hover:block">
                 {q.query} · {val.toFixed(1)} ms
               </div>
               <div

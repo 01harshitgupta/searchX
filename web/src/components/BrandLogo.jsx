@@ -1,8 +1,9 @@
 import Link from 'next/link';
 
 /**
- * Editorial SearchX emblem: a ruled archival registration frame containing
- * two intersecting strokes and a single warm terracotta dot (#A64B35).
+ * Editorial SearchX emblem: ruled archival registration frame containing
+ * intersecting strokes and a single terracotta registration dot.
+ * Uses `currentColor` so it adapts cleanly to both warm light and warm dark themes.
  */
 export function SearchXMark({ className = 'h-6 w-6' }) {
   return (
@@ -13,14 +14,14 @@ export function SearchXMark({ className = 'h-6 w-6' }) {
       aria-hidden="true"
       className={className}
     >
-      <rect x="6" y="6" width="52" height="52" rx="4" stroke="#242424" strokeWidth="2.6" />
+      <rect x="6" y="6" width="52" height="52" rx="4" stroke="currentColor" strokeWidth="2.6" />
       <path
         d="M18 18L46 46M46 18L18 46"
-        stroke="#242424"
+        stroke="currentColor"
         strokeWidth="3.4"
         strokeLinecap="butt"
       />
-      <circle cx="32" cy="32" r="4.6" fill="#A64B35" />
+      <circle cx="32" cy="32" r="4.6" fill="var(--accent)" />
     </svg>
   );
 }
@@ -29,7 +30,7 @@ export default function BrandLogo({ size = 'md', href = '/' }) {
   const sizes = {
     sm: { icon: 'h-5 w-5', text: 'text-[18px]', gap: 'gap-2' },
     md: { icon: 'h-6 w-6', text: 'text-[20px]', gap: 'gap-2.5' },
-    lg: { icon: 'h-8 w-8', text: 'text-3xl', gap: 'gap-3' },
+    lg: { icon: 'h-10 w-10 sm:h-11 sm:w-11', text: 'text-[36px] sm:text-[42px]', gap: 'gap-3' },
   };
   const s = sizes[size] || sizes.md;
 

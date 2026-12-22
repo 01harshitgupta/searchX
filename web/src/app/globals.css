@@ -12,6 +12,25 @@
   --rule-strong: #C5BFB4;
   --accent: #A64B35;
   --accent-hover: #8D3E2B;
+  --accent-soft: rgba(166, 75, 53, 0.11);
+  --highlight-bg: rgba(166, 75, 53, 0.13);
+  --highlight-ink: #7D3321;
+}
+
+/* Warm archival charcoal dark theme — calm, low-contrast glare, zero neon */
+.dark {
+  color-scheme: dark;
+  --bg: #181715;
+  --surface: #22201D;
+  --ink: #EFECE6;
+  --muted: #A39D94;
+  --rule: #35322D;
+  --rule-strong: #4A453E;
+  --accent: #D07A62;
+  --accent-hover: #DE8E78;
+  --accent-soft: rgba(208, 122, 98, 0.15);
+  --highlight-bg: rgba(208, 122, 98, 0.22);
+  --highlight-ink: #F5B7A5;
 }
 
 html,
@@ -19,20 +38,30 @@ body {
   background-color: var(--bg);
   color: var(--ink);
   @apply antialiased;
+  transition: background-color 150ms ease, color 150ms ease;
 }
 
 ::selection {
-  background-color: rgba(166, 75, 53, 0.18);
-  color: #242424;
+  background-color: var(--highlight-bg);
+  color: var(--ink);
 }
 
 /* Warm, restrained keyword highlight inside editorial search results */
 .sx-highlight {
-  background-color: rgba(166, 75, 53, 0.13);
-  color: #7D3321;
+  background-color: var(--highlight-bg);
+  color: var(--highlight-ink);
   border-radius: 2px;
   padding: 0 2px;
   font-weight: 500;
+}
+
+/* Clean horizontal scrollbar hiding for mobile category tabs */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

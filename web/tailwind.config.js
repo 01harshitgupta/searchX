@@ -1,5 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 module.exports = {
+  darkMode: 'class',
   content: [
     './src/app/**/*.{js,jsx}',
     './src/components/**/*.{js,jsx}',
@@ -7,15 +8,15 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        paper: '#F7F5F0',
-        surface: '#FFFFFF',
-        ink: '#242424',
-        muted: '#77736C',
-        rule: '#DEDAD1',
+        paper: 'var(--bg)',
+        surface: 'var(--surface)',
+        ink: 'var(--ink)',
+        muted: 'var(--muted)',
+        rule: 'var(--rule)',
         accent: {
-          DEFAULT: '#A64B35',
-          hover: '#8D3E2B',
-          soft: 'rgba(166, 75, 53, 0.11)',
+          DEFAULT: 'var(--accent)',
+          hover: 'var(--accent-hover)',
+          soft: 'var(--accent-soft)',
         },
       },
       fontFamily: {
