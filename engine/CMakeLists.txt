@@ -20,9 +20,12 @@ if(MINGW AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/cmake/winlibs_fix.specs")
     target_link_options(searchx_core INTERFACE "-specs=${CMAKE_CURRENT_SOURCE_DIR}/cmake/winlibs_fix.specs")
 endif()
 
-# Phase 1: Production query/autocomplete CLI (starts empty unless given --index)
+# Phase 1: Production query/autocomplete CLI + persistent loopback daemon
 add_executable(searchx_engine src/main.cpp)
 target_link_libraries(searchx_engine PRIVATE searchx_core)
+if(WIN32)
+    target_link_libraries(searchx_engine PRIVATE ws2_32)
+endif()
 
 # Phase 2, 3 & 4: Crawler, Indexer & PageRank CLIs (PostgreSQL libpq)
 set(PG_ROOT "C:/Program Files/PostgreSQL/19" CACHE PATH "PostgreSQL installation root")
@@ -81,3 +84,15 @@ if(WIN32)
     target_link_libraries(test_security PRIVATE ws2_32)
 endif()
 add_test(NAME SecurityTests COMMAND test_security)
+
+add_executable(test_search_quality tests/test_search_quality.cpp)
+target_link_libraries(test_search_quality PRIVATE searchx_core)
+add_test(NAME SearchQualityTests COMMAND test_search_quality)
+
+add_executable(searchx_eval src/eval_main.cpp)
+target_link_libraries(searchx_eval PRIVATE searchx_core)
+add_test(NAME EvalBenchmark COMMAND searchx_eval)
+
+add_executable(test_index_v4 tests/test_index_v4.cpp)
+target_link_libraries(test_index_v4 PRIVATE searchx_core)
+add_test(NAME IndexV4Tests COMMAND test_index_v4)

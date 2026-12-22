@@ -102,19 +102,19 @@ int main(int argc, char* argv[]) {
             if (!parsed_url) continue;
 
             const auto parsed = searchx::HtmlParser::parse(html, *parsed_url);
-            // Weight title gently by including it once before body text.
-            const std::string combined = parsed.title + " " + parsed.text;
             const std::string title = !doc.title.empty() ? doc.title : parsed.title;
             const std::string snippet = !doc.snippet.empty()
                 ? doc.snippet
                 : searchx::HtmlParser::make_snippet(parsed);
 
-            index.add_document_stemmed(
+            index.add_document_fields(
                 static_cast<std::uint64_t>(doc.id),
                 doc.url,
                 title,
                 snippet,
-                combined,
+                parsed.title,
+                parsed.headings,
+                parsed.text,
                 doc.pagerank_score);
             ++indexed_docs;
         }

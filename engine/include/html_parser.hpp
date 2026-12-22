@@ -18,6 +18,7 @@ namespace searchx {
  */
 struct ParsedPage {
     std::string title;
+    std::string headings;            // concatenated <h1>..<h6> text for BM25F field weighting
     std::string meta_description;
     std::string text;                // normalized visible body text
     std::vector<std::string> links;  // deduplicated canonical absolute http/https URLs
@@ -47,9 +48,11 @@ public:
         std::unordered_set<std::string> seen_links;
 
         bool in_title = false;
+        bool in_heading = false;
         int skip_depth = 0;           // inside <script>/<style>/<noscript>/<svg>
         std::string skip_tag_name;
         std::string raw_title;
+        std::string raw_headings;
         std::string raw_text;
         raw_text.reserve(html.size() / 2);
 
@@ -117,14 +120,23 @@ public:
                     raw_text.push_back(' ');
                 }
 
+                const bool is_heading_tag =
+                    (tag.size() == 2 && tag[0] == 'h' && tag[1] >= '1' && tag[1] <= '6');
+
                 if (is_closing) {
                     if (tag == "title") in_title = false;
+                    else if (is_heading_tag) {
+                        in_heading = false;
+                        raw_headings.push_back(' ');
+                    }
                     continue;
                 }
 
                 const bool self_closing = !inner.empty() && inner.back() == '/';
                 if (tag == "title") {
                     in_title = true;
+                } else if (is_heading_tag && !self_closing) {
+                    in_heading = true;
                 } else if (!self_closing && (tag == "script" || tag == "style" || tag == "noscript" || tag == "svg")) {
                     skip_depth = 1;
                     skip_tag_name = tag;
@@ -170,12 +182,14 @@ public:
             if (in_title) {
                 raw_title.append(chunk);
             } else {
+                if (in_heading) raw_headings.append(chunk);
                 raw_text.append(chunk);
             }
             i = end;
         }
 
         result.title = collapse_whitespace(decode_entities(raw_title));
+        result.headings = collapse_whitespace(decode_entities(raw_headings));
         result.text = collapse_whitespace(decode_entities(raw_text));
         return result;
     }

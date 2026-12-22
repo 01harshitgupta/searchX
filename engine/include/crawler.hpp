@@ -71,6 +71,12 @@ public:
         const auto start = std::chrono::steady_clock::now();
         std::filesystem::create_directories(cfg_.raw_dir);
 
+        // Crash recovery & cross-run deduplication before seeding.
+        store_.recover_stale_visiting(15);
+        for (const auto& done_url : store_.fetch_completed_urls()) {
+            seen_urls_.insert(done_url);
+        }
+
         // Seed canonicalized URLs and record allowed hosts if same_host_only is set.
         for (const auto& raw : cfg_.seed_urls) {
             auto parsed = url::parse(raw);
@@ -163,11 +169,16 @@ private:
         if (!cfg_.respect_robots) return RobotsRules::allow_all();
         const std::string origin = target.origin();
 
+        // Coalesce concurrent requests for the same origin so /robots.txt is fetched once.
         {
-            std::lock_guard<std::mutex> lock(robots_mu_);
+            std::unique_lock<std::mutex> lock(robots_mu_);
+            robots_cv_.wait(lock, [this, &origin]() {
+                return robots_inflight_.find(origin) == robots_inflight_.end();
+            });
             if (auto it = robots_cache_.find(origin); it != robots_cache_.end()) {
                 return it->second;
             }
+            robots_inflight_.insert(origin);
         }
 
         // Fetch /robots.txt politely outside the lock.
@@ -177,12 +188,10 @@ private:
             enforce_politeness(target.host_key(), cfg_.min_delay_ms);
             const HttpResponse resp = client_.get(*robots_url);
             if (!resp.ok || resp.status_code >= 500) {
-                // Conservative: unreachable/5xx robots.txt pauses crawling this origin.
                 rules = RobotsRules::disallow_all();
             } else if (resp.status_code >= 200 && resp.status_code < 300) {
                 rules = RobotsRules::parse(resp.body, cfg_.user_agent);
             } else {
-                // RFC 9309: 4xx (e.g. 404/410) means no restrictions apply.
                 rules = RobotsRules::allow_all();
             }
         }
@@ -190,7 +199,9 @@ private:
         {
             std::lock_guard<std::mutex> lock(robots_mu_);
             robots_cache_.emplace(origin, rules);
+            robots_inflight_.erase(origin);
         }
+        robots_cv_.notify_all();
         return rules;
     }
 
@@ -222,7 +233,7 @@ private:
             const RobotsRules rules = get_robots(item.url);
             if (!rules.is_allowed(item.url.target())) {
                 ++skipped_robots_;
-                store_.mark_failed(canon_url, "Blocked by robots.txt");
+                store_.mark_skipped(canon_url, "Blocked by robots.txt", "robots");
                 return;
             }
 
@@ -234,21 +245,33 @@ private:
             }
             enforce_politeness(item.url.host_key(), delay_ms);
 
-            // 3. Fetch HTTP/HTTPS response
+            // 3. Fetch HTTP/HTTPS response (SSRF-guarded on initial URL + every redirect hop)
             const HttpResponse resp = client_.get(item.url);
             if (!resp.ok) {
+                if (resp.error.find("SSRF") != std::string::npos ||
+                    resp.error.find("Blocked internal") != std::string::npos) {
+                    ++skipped_robots_;
+                    store_.mark_skipped(canon_url, resp.error, "ssrf");
+                } else {
+                    ++pages_failed_;
+                    store_.mark_retry_or_fail(canon_url, resp.error, "transient_network");
+                }
+                return;
+            }
+            if (resp.status_code == 429 || resp.status_code == 502 ||
+                resp.status_code == 503 || resp.status_code == 504) {
                 ++pages_failed_;
-                store_.mark_failed(canon_url, resp.error);
+                store_.mark_retry_or_fail(canon_url, "HTTP " + std::to_string(resp.status_code), "transient_http");
                 return;
             }
             if (resp.status_code < 200 || resp.status_code >= 300) {
                 ++pages_failed_;
-                store_.mark_failed(canon_url, "HTTP " + std::to_string(resp.status_code));
+                store_.mark_failed(canon_url, "HTTP " + std::to_string(resp.status_code), "permanent_http");
                 return;
             }
             if (!resp.is_html()) {
                 ++skipped_non_html_;
-                store_.mark_failed(canon_url, "Non-HTML Content-Type: " + resp.content_type);
+                store_.mark_skipped(canon_url, "Non-HTML Content-Type: " + resp.content_type, "non_html");
                 return;
             }
 
@@ -320,7 +343,9 @@ private:
     std::size_t active_workers_ = 0;
 
     std::mutex robots_mu_;
+    std::condition_variable robots_cv_;
     std::unordered_map<std::string, RobotsRules> robots_cache_;
+    std::unordered_set<std::string> robots_inflight_;
 
     std::mutex rate_mu_;
     std::unordered_map<std::string, std::chrono::steady_clock::time_point> next_allowed_time_;

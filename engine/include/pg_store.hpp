@@ -100,13 +100,71 @@ public:
     }
 
     /** Marks a URL as 'failed' with a diagnostic message. */
-    void mark_failed(const std::string& url, const std::string& error_message) {
-        const char* params[2] = {url.c_str(), error_message.c_str()};
+    void mark_failed(const std::string& url, const std::string& error_message,
+                     const std::string& error_class = "permanent") {
+        const char* params[3] = {url.c_str(), error_message.c_str(), error_class.c_str()};
         exec_params(
             "UPDATE crawl_queue "
-            "SET status = 'failed', updated_at = NOW(), error_message = $2 "
+            "SET status = 'failed', updated_at = NOW(), error_message = $2, error_class = $3 "
             "WHERE url = $1",
-            2, params);
+            3, params);
+    }
+
+    /** Marks a URL as 'skipped' (robots.txt disallow, non-HTML, SSRF block). */
+    void mark_skipped(const std::string& url, const std::string& reason,
+                      const std::string& error_class = "skipped") {
+        const char* params[3] = {url.c_str(), reason.c_str(), error_class.c_str()};
+        exec_params(
+            "UPDATE crawl_queue "
+            "SET status = 'skipped', updated_at = NOW(), error_message = $2, error_class = $3 "
+            "WHERE url = $1",
+            3, params);
+    }
+
+    /**
+     * Schedules an exponential-backoff retry for transient errors (429/503/timeout)
+     * while retry_count < max_retries; otherwise marks permanently 'failed'.
+     */
+    void mark_retry_or_fail(const std::string& url,
+                            const std::string& error_message,
+                            const std::string& error_class = "transient") {
+        const char* params[3] = {url.c_str(), error_message.c_str(), error_class.c_str()};
+        exec_params(
+            "UPDATE crawl_queue SET "
+            "  retry_count = retry_count + 1, "
+            "  error_message = $2, "
+            "  error_class = $3, "
+            "  updated_at = NOW(), "
+            "  status = CASE WHEN retry_count + 1 >= max_retries THEN 'failed' ELSE 'pending' END, "
+            "  next_retry_at = CASE WHEN retry_count + 1 >= max_retries THEN NULL "
+            "    ELSE NOW() + make_interval(secs => LEAST(3600, 30 * (1 << LEAST(retry_count, 6)))) END "
+            "WHERE url = $1",
+            3, params);
+    }
+
+    /** Recovers rows stuck in 'visiting' after a crash back to 'pending'. */
+    std::size_t recover_stale_visiting(int stale_minutes = 15) {
+        const std::string mins = std::to_string(stale_minutes);
+        const char* params[1] = {mins.c_str()};
+        ResultPtr res = exec_params(
+            "UPDATE crawl_queue "
+            "SET status = 'pending', updated_at = NOW(), error_class = 'recovered' "
+            "WHERE status = 'visiting' AND updated_at < NOW() - make_interval(mins => $1::int)",
+            1, params);
+        const char* affected = PQcmdTuples(res.get());
+        return (affected && *affected != '\0') ? static_cast<std::size_t>(std::stoull(affected)) : 0;
+    }
+
+    /** Loads already-completed URLs to avoid redundant re-crawling across runs. */
+    [[nodiscard]] std::vector<std::string> fetch_completed_urls() {
+        ResultPtr res = exec_params(
+            "SELECT url FROM crawl_queue WHERE status = 'completed'",
+            0, nullptr, /*expect_tuples=*/true);
+        const int rows = PQntuples(res.get());
+        std::vector<std::string> urls;
+        urls.reserve(static_cast<std::size_t>(rows));
+        for (int i = 0; i < rows; ++i) urls.emplace_back(PQgetvalue(res.get(), i, 0));
+        return urls;
     }
 
     /** Upserts crawled document metadata and returns its database id. */

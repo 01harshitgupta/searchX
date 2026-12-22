@@ -56,6 +56,8 @@ const config = {
   // C++ Engine Binaries & Index
   engine: {
     searchBin: path.join(ENGINE_BUILD_DIR, 'searchx_engine.exe'),
+    daemonPort: Number(process.env.ENGINE_DAEMON_PORT || 4101),
+    daemonEnabled: process.env.ENGINE_DAEMON_ENABLED !== 'false',
     crawlerBin: path.join(ENGINE_BUILD_DIR, 'searchx_crawler.exe'),
     indexerBin: path.join(ENGINE_BUILD_DIR, 'searchx_indexer.exe'),
     pagerankBin: path.join(ENGINE_BUILD_DIR, 'searchx_pagerank.exe'),

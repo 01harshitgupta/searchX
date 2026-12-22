@@ -52,6 +52,11 @@ void test_url_canonicalization_and_resolution() {
     const std::string h1 = searchx::url::fnv1a_hex64("https://example.com/");
     const std::string h2 = searchx::url::fnv1a_hex64("https://example.com/other");
     check(h1.size() == 16 && h1 != h2, "fnv1a_hex64 produces distinct 16-char hashes");
+
+    auto u_track = searchx::url::parse("https://example.com/page?b=2&utm_source=x&fbclid=123&a=1");
+    check(u_track.has_value() && u_track->to_string() == "https://example.com/page?a=1&b=2",
+          "strips tracking params and sorts query params canonically",
+          "got " + (u_track ? u_track->to_string() : "<null>"));
 }
 
 void test_robots_txt_rules() {

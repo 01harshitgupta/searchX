@@ -192,12 +192,32 @@ inline std::optional<ParsedUrl> parse(std::string_view raw) {
     if (host_part.empty()) return std::nullopt;
     out.host = to_lower_ascii(host_part);
 
-    // Parse path and optional query.
+    // Parse path and optional query (drop common tracking params & sort canonically for dedup).
     std::string_view rest = std::string_view(trimmed).substr(auth_end);
     if (auto q_pos = rest.find('?'); q_pos != std::string_view::npos) {
         std::string_view raw_path = rest.substr(0, q_pos);
         out.path = raw_path.empty() ? "/" : remove_dot_segments(raw_path);
-        out.query = std::string(rest.substr(q_pos + 1));
+        std::string_view raw_q = rest.substr(q_pos + 1);
+        std::vector<std::string> params;
+        std::size_t p = 0;
+        while (p < raw_q.size()) {
+            std::size_t amp = raw_q.find('&', p);
+            if (amp == std::string_view::npos) amp = raw_q.size();
+            std::string_view kv = raw_q.substr(p, amp - p);
+            p = amp + 1;
+            if (kv.empty()) continue;
+            const auto eq = kv.find('=');
+            const std::string key_l = to_lower_ascii(eq == std::string_view::npos ? kv : kv.substr(0, eq));
+            if (key_l.rfind("utm_", 0) == 0 || key_l == "fbclid" || key_l == "gclid" || key_l == "ref") {
+                continue;
+            }
+            params.emplace_back(kv);
+        }
+        std::sort(params.begin(), params.end());
+        for (std::size_t k = 0; k < params.size(); ++k) {
+            if (k > 0) out.query.push_back('&');
+            out.query.append(params[k]);
+        }
     } else {
         out.path = rest.empty() ? "/" : remove_dot_segments(rest);
     }
