@@ -4,6 +4,13 @@ const config = require('../config');
 const engine = require('../services/engineBridge');
 const cache = require('../services/cache');
 const db = require('../db/pool');
+const {
+  requireAdminAuth,
+  validatePublicSeedUrl,
+  searchLimiter,
+  autocompleteLimiter,
+  adminMutationLimiter,
+} = require('../middleware/security');
 
 const router = express.Router();
 
@@ -15,15 +22,6 @@ function clampNumber(val, fallback, min, max) {
   const n = Number(val);
   if (!Number.isFinite(n)) return fallback;
   return Math.max(min, Math.min(max, n));
-}
-
-function isValidHttpUrl(raw) {
-  try {
-    const u = new URL(raw);
-    return u.protocol === 'http:' || u.protocol === 'https:';
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -50,7 +48,7 @@ router.get('/health', async (_req, res) => {
  * Online query pipeline: normalize -> Redis cache-aside -> C++ BM25+PageRank
  * -> optional Levenshtein typo suggestion -> paginate -> log analytics.
  */
-router.get('/search', async (req, res) => {
+router.get('/search', searchLimiter, async (req, res) => {
   const start = performance.now();
   const query = normalizeQuery(req.query.q);
   if (!query) {
@@ -144,7 +142,7 @@ router.get('/search', async (req, res) => {
  * GET /api/autocomplete?prefix=<pfx>&k=6
  * Trie prefix completions backed by unstemmed index vocabulary.
  */
-router.get('/autocomplete', async (req, res) => {
+router.get('/autocomplete', autocompleteLimiter, async (req, res) => {
   const start = performance.now();
   const prefix = normalizeQuery(req.query.prefix).split(' ').pop() || '';
   if (!prefix) {
@@ -188,7 +186,7 @@ router.get('/autocomplete', async (req, res) => {
  * GET /api/suggest?q=<word>&maxDist=2&k=5
  * Trie-pruned Levenshtein typo correction.
  */
-router.get('/suggest', async (req, res) => {
+router.get('/suggest', autocompleteLimiter, async (req, res) => {
   const word = normalizeQuery(req.query.q).split(' ')[0] || '';
   if (!word) {
     return res.json({ query: '', matches: [] });
@@ -214,7 +212,7 @@ router.get('/suggest', async (req, res) => {
  * GET /api/admin/stats
  * Real telemetry from PostgreSQL, C++ index, and Redis cache.
  */
-router.get('/admin/stats', async (_req, res) => {
+router.get('/admin/stats', requireAdminAuth, async (_req, res) => {
   try {
     const [dbStats, redisStatus, engStats] = await Promise.all([
       db.getAdminStats(),
@@ -236,7 +234,7 @@ router.get('/admin/stats', async (_req, res) => {
  * POST /api/admin/reindex
  * Runs PageRank -> Indexer -> invalidates stale Redis cache keys.
  */
-router.post('/admin/reindex', async (_req, res) => {
+router.post('/admin/reindex', adminMutationLimiter, requireAdminAuth, async (_req, res) => {
   try {
     const pagerank = await engine.runPageRank();
     const indexer = await engine.runIndexer();
@@ -256,11 +254,12 @@ router.post('/admin/reindex', async (_req, res) => {
  * POST /api/admin/crawl
  * Triggers a bounded, polite BFS crawl -> PageRank -> re-index -> cache flush.
  */
-router.post('/admin/crawl', async (req, res) => {
-  const seedUrl = String(req.body?.seedUrl || '').trim();
-  if (!isValidHttpUrl(seedUrl)) {
-    return res.status(400).json({ error: 'Valid http(s) "seedUrl" is required.' });
+router.post('/admin/crawl', adminMutationLimiter, requireAdminAuth, async (req, res) => {
+  const urlCheck = await validatePublicSeedUrl(req.body?.seedUrl);
+  if (!urlCheck.ok) {
+    return res.status(400).json({ error: urlCheck.error });
   }
+  const seedUrl = urlCheck.url;
 
   const maxPages = Math.floor(clampNumber(req.body?.maxPages, 5, 1, 200));
   const maxDepth = Math.floor(clampNumber(req.body?.maxDepth, 1, 0, 4));

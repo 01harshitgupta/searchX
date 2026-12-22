@@ -31,6 +31,7 @@ Online    Browser  -> Next.js UI (:3000)    -> Express API (:4000)
 
 ### Core Components (`engine/`, C++20)
 - **Crawler (`crawler.hpp`, `crawler_main.cpp`)** — Multithreaded BFS crawler over Windows native WinHTTP TLS with `robots.txt` parsing (`Allow`/`Disallow`, wildcards, `$` anchors, `Crawl-delay`), per-host throttling, URL canonicalization, and optional `--allow-external`.
+- **Network Security (`net_security.hpp`, `text_utils.hpp`)** — DNS-resolved SSRF protection blocking loopback, RFC 1918 private, CGNAT, link-local, cloud metadata (`169.254.169.254`), and multicast IPv4/IPv6 ranges on **both initial URLs and every HTTP redirect hop**, plus shared RFC-8259 JSON escaping across all CLIs.
 - **HTML Parser (`html_parser.hpp`)** — Linear state-machine scanner (strips `<script>`, `<style>`, `<noscript>`, `<svg>`, comments; decodes HTML entities; extracts titles, meta descriptions, visible text, and resolved links).
 - **Tokenizer (`tokenizer.hpp`)** — Lowercasing, English stop-word removal, and a 5-step Porter stemmer (keeps unstemmed words for natural autocomplete).
 - **Inverted Index & BM25 (`inverted_index.hpp`)** — Maps `term -> [{doc_id, tf, positions}]`, ranks via Okapi BM25 (`k1 = 1.5`, `b = 0.75`) fused with normalized PageRank, serialized in custom **`SRHX` v2** binary format and loaded via Windows memory-mapped I/O (`CreateFileMapping` / `MapViewOfFile`).
@@ -39,16 +40,21 @@ Online    Browser  -> Next.js UI (:3000)    -> Express API (:4000)
 
 ### Backend (`server/`, Node.js / Express)
 - Safe `child_process.execFile` bridge to the C++ binaries (no shell invocation).
+- **Security Hardening:**
+  - Constant-time `ADMIN_API_KEY` authentication (`X-Admin-Key` / `Authorization: Bearer`) via `crypto.timingSafeEqual` protecting all `/api/admin/*` endpoints (fails closed if unset).
+  - Rate limiting via `express-rate-limit` on `/api/search` (90/min), `/api/autocomplete` & `/api/suggest` (180/min), and admin mutations (15/min).
+  - Node-side DNS + IP SSRF pre-validation before invoking the C++ crawler.
 - Memurai/Redis cache-aside with TTL, hit/miss tracking, and automatic invalidation on crawl/reindex.
 - PostgreSQL 19 storage for `documents`, `crawl_queue`, `links`, and `search_analytics`.
 
 ### Frontend (`web/`, Next.js 15 / Tailwind CSS)
 - Warm editorial UI (`#F7F5F0` paper, `#242424` charcoal, `#A64B35` terracotta; `Lora` + `Inter` + `IBM Plex Mono`).
-- Pages: `/` (minimal search homepage), `/search` (hairline-separated results, keyword highlighting, live BM25/PageRank tuning, Did-you-mean, pagination), `/admin` (live telemetry, SVG charts, crawl/reindex controls), `/about`, `/features`, `/docs`.
+- Pages: `/` (minimal search homepage), `/search` (hairline-separated results, keyword highlighting, live BM25/PageRank tuning, Did-you-mean, pagination), `/admin` (API-key unlock form, live telemetry, SVG charts, crawl/reindex controls), `/about`, `/features`, `/docs`.
 
 ## Verified Metrics
 
-- **Unit tests (`ctest`):** `4/4` suites passing (`115/115` assertions; Phase 1: 40, Phase 2: 34, Phase 3: 23, Phase 4: 18), zero compiler warnings under `-Wall -Wextra -Wpedantic -Wconversion`.
+- **Unit tests (`ctest`):** `5/5` suites passing (`Phase1CoreTests`, `Phase2ParserTests`, `Phase3BM25Tests`, `Phase4PageRankTests`, `SecurityTests`), zero compiler warnings under `-Wall -Wextra -Wpedantic -Wconversion`.
+- **Node security checks:** `10/10` SSRF/URL/IP validation checks passing.
 - **500-document `mmap` benchmark:** `10.55 ms` load + `0.097 ms` query = **`10.65 ms` total**.
 - **Live end-to-end API latency:** Cold cache `MISS` ≈ `32–40 ms` (mostly Windows process spawn; C++ query itself is `0.06–0.10 ms`) vs. Redis `HIT` **`0.64–0.81 ms`**.
 
@@ -61,7 +67,10 @@ Online    Browser  -> Next.js UI (:3000)    -> Express API (:4000)
 - `Memurai Developer` or `Redis` (`:6379`)
 
 ### Setup
-1. Copy `.env.example` to `.env` and fill in your local `PGPASSWORD`.
+1. Copy `.env.example` to `.env`, fill in your local `PGPASSWORD`, and generate a random `ADMIN_API_KEY`:
+   ```powershell
+   node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"
+   ```
 2. Create the `searchx` database and apply the schema:
    ```powershell
    psql -U postgres -c "CREATE DATABASE searchx;"
@@ -83,29 +92,26 @@ Online    Browser  -> Next.js UI (:3000)    -> Express API (:4000)
    .\start_searchx.ps1
    ```
    - Search UI: `http://localhost:3000`
-   - Dashboard: `http://localhost:3000/admin`
+   - Dashboard: `http://localhost:3000/admin` *(unlock with your `ADMIN_API_KEY` from `.env`)*
    - API Health: `http://localhost:4000/api/health`
 
 ## API Endpoints
 
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| `GET` | `/api/health` | Status for PostgreSQL, Redis/Memurai, and C++ index |
-| `GET` | `/api/search?q=&page=1&limit=10&prWeight=0.35&k1=1.5&b=0.75` | Cache-aside BM25 + PageRank search with Levenshtein fallback |
-| `GET` | `/api/autocomplete?prefix=&k=6` | Trie prefix completions over unstemmed vocabulary |
-| `GET` | `/api/suggest?q=&maxDist=2&k=5` | Trie-pruned Levenshtein typo suggestions |
-| `GET` | `/api/admin/stats` | Real queue counts, PageRank table, latency percentiles, and cache telemetry |
-| `POST` | `/api/admin/crawl` | Runs BFS crawl (`allowExternal`, `maxPages`, `maxDepth`, `delayMs`), PageRank, reindex, and cache flush |
-| `POST` | `/api/admin/reindex` | Recomputes PageRank, rebuilds `main.srhx`, and flushes Redis |
+| Method | Endpoint | Auth | Description |
+| :--- | :--- | :---: | :--- |
+| `GET` | `/api/health` | Public | Status for PostgreSQL, Redis/Memurai, and C++ index |
+| `GET` | `/api/search?q=&page=1&limit=10&prWeight=0.35&k1=1.5&b=0.75` | Public | Cache-aside BM25 + PageRank search with Levenshtein fallback |
+| `GET` | `/api/autocomplete?prefix=&k=6` | Public | Trie prefix completions over unstemmed vocabulary |
+| `GET` | `/api/suggest?q=&maxDist=2&k=5` | Public | Trie-pruned Levenshtein typo suggestions |
+| `GET` | `/api/admin/stats` | `X-Admin-Key` | Real queue counts, PageRank table, latency percentiles, and cache telemetry |
+| `POST` | `/api/admin/crawl` | `X-Admin-Key` | SSRF-checked BFS crawl (`allowExternal`, `maxPages<=200`, `maxDepth<=4`), PageRank, reindex, and cache flush |
+| `POST` | `/api/admin/reindex` | `X-Admin-Key` | Recomputes PageRank, rebuilds `main.srhx`, and flushes Redis |
 
-## Current Limitations & Roadmap
+## Security Notes
 
-- Raw HTML crawling only (no headless JS rendering for SPAs).
-- Process-per-query `execFile` bridge on cache misses (`~30–40 ms` spawn overhead vs `<1 ms` inside C++).
-- Full index rebuilds on reindex (no incremental segments yet).
-- English-focused tokenization/stemming; lexical matching only (no embeddings/synonyms).
-- Query-centered snippet windowing and exact `"phrase queries"` (reusing stored token `positions`) are planned next.
-- Built for `localhost` — `/admin` routes have no authentication.
+- Keep `.env` untracked — never commit `PGPASSWORD` or `ADMIN_API_KEY`.
+- Admin keys are validated in constant time (`crypto.timingSafeEqual`) and stored only in `sessionStorage` in the browser tab.
+- Both the Node API and C++ `HttpClient` reject private/loopback/metadata IP ranges and re-check every redirect hop.
 
 ## License
 

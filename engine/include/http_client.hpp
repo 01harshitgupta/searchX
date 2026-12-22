@@ -15,6 +15,7 @@
 #include <string>
 #include <string_view>
 
+#include "net_security.hpp"
 #include "url.hpp"
 
 namespace searchx {
@@ -85,6 +86,15 @@ public:
 
         ParsedUrl current = initial_url;
         for (int hop = 0; hop <= kMaxRedirects; ++hop) {
+            if (!allow_private_hosts_) {
+                std::string block_reason;
+                if (!net_security::is_safe_public_host(current.host, block_reason)) {
+                    resp.ok = false;
+                    resp.error = block_reason;
+                    return resp;
+                }
+            }
+
             resp = fetch_once(current);
             if (!resp.ok) return resp;
 
@@ -233,6 +243,7 @@ private:
 
     int timeout_ms_;
     std::size_t max_body_bytes_;
+    bool allow_private_hosts_ = false;
     HandlePtr session_;
 };
 

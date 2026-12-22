@@ -11,6 +11,7 @@
 #include "html_parser.hpp"
 #include "inverted_index.hpp"
 #include "pg_store.hpp"
+#include "text_utils.hpp"
 #include "url.hpp"
 
 namespace {
@@ -130,7 +131,7 @@ int main(int argc, char* argv[]) {
 
         std::cout << std::fixed << std::setprecision(3)
                   << "{\"mode\":\"index\""
-                  << ",\"index_path\":\"" << out_path.generic_string() << "\""
+                  << ",\"index_path\":\"" << searchx::text::json_escape(out_path.generic_string()) << "\""
                   << ",\"index_bytes\":" << file_bytes
                   << ",\"db_documents\":" << docs.size()
                   << ",\"indexed_documents\":" << indexed_docs
@@ -145,7 +146,7 @@ int main(int argc, char* argv[]) {
                   << "}\n";
         return 0;
     } catch (const std::exception& ex) {
-        std::cerr << "{\"error\":\"" << ex.what() << "\"}\n";
+        std::cerr << "{\"error\":\"" << searchx::text::json_escape(ex.what()) << "\"}\n";
         return 1;
     }
 }

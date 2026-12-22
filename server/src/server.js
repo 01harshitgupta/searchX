@@ -7,7 +7,10 @@ const apiRoutes = require('./routes/api');
 
 const app = express();
 
-app.use(cors({ origin: config.corsOrigin }));
+app.use(cors({
+  origin: config.corsOrigin,
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Admin-Key'],
+}));
 app.use(express.json({ limit: '64kb' }));
 
 app.get('/', (_req, res) => {

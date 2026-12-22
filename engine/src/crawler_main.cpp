@@ -8,6 +8,7 @@
 #include "env_loader.hpp"
 #include "http_client.hpp"
 #include "pg_store.hpp"
+#include "text_utils.hpp"
 
 namespace {
 
@@ -139,7 +140,7 @@ int main(int argc, char* argv[]) {
                   << "}}\n";
         return 0;
     } catch (const std::exception& ex) {
-        std::cerr << "{\"error\":\"" << ex.what() << "\"}\n";
+        std::cerr << "{\"error\":\"" << searchx::text::json_escape(ex.what()) << "\"}\n";
         return 1;
     }
 }

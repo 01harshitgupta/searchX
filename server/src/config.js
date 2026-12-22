@@ -36,6 +36,9 @@ const config = {
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:3000',
   envPath: path.join(PROJECT_ROOT, '.env'),
 
+  // Security
+  adminApiKey: process.env.ADMIN_API_KEY || '',
+
   // PostgreSQL
   pg: {
     host: process.env.PGHOST || 'localhost',

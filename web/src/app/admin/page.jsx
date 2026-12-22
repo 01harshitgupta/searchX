@@ -34,25 +34,71 @@ export default function AdminDashboard() {
 
   const [busy, setBusy] = useState('');
   const [actionResult, setActionResult] = useState(null);
+  const [adminKey, setAdminKey] = useState('');
+  const [authNeeded, setAuthNeeded] = useState(false);
+  const [keyInput, setKeyInput] = useState('');
 
-  const loadStats = useCallback(async () => {
-    setLoading(true);
-    setError('');
+  useEffect(() => {
     try {
-      const res = await fetch(`${API_BASE}/api/admin/stats`);
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'Failed to load stats');
-      setStats(json);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
+      const saved = sessionStorage.getItem('searchx-admin-key') || '';
+      if (saved) setAdminKey(saved);
+    } catch {
+      // ignore
     }
   }, []);
+
+  const authHeaders = useCallback(
+    (extra = {}) => ({
+      ...extra,
+      ...(adminKey ? { 'X-Admin-Key': adminKey } : {}),
+    }),
+    [adminKey]
+  );
+
+  const loadStats = useCallback(
+    async (keyOverride) => {
+      const activeKey = keyOverride !== undefined ? keyOverride : adminKey;
+      setLoading(true);
+      setError('');
+      try {
+        const res = await fetch(`${API_BASE}/api/admin/stats`, {
+          headers: activeKey ? { 'X-Admin-Key': activeKey } : {},
+        });
+        const json = await res.json();
+        if (res.status === 401 || res.status === 403 || res.status === 503) {
+          setAuthNeeded(true);
+          setStats(null);
+          setError(json.error || 'Admin API key required.');
+          return;
+        }
+        if (!res.ok) throw new Error(json.error || 'Failed to load stats');
+        setAuthNeeded(false);
+        setStats(json);
+      } catch (err) {
+        setError(err.message);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [adminKey]
+  );
 
   useEffect(() => {
     loadStats();
   }, [loadStats]);
+
+  const handleUnlock = (e) => {
+    e.preventDefault();
+    const trimmed = keyInput.trim();
+    if (!trimmed) return;
+    setAdminKey(trimmed);
+    try {
+      sessionStorage.setItem('searchx-admin-key', trimmed);
+    } catch {
+      // ignore
+    }
+    loadStats(trimmed);
+  };
 
   const handleCrawl = async (e) => {
     e.preventDefault();
@@ -62,10 +108,13 @@ export default function AdminDashboard() {
     try {
       const res = await fetch(`${API_BASE}/api/admin/crawl`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ seedUrl, maxPages, maxDepth, delayMs, allowExternal }),
       });
       const json = await res.json();
+      if (res.status === 401 || res.status === 403) {
+        setAuthNeeded(true);
+      }
       if (!res.ok) throw new Error(json.error || 'Crawl failed');
       setActionResult({ type: 'crawl', data: json });
       await loadStats();
@@ -81,8 +130,14 @@ export default function AdminDashboard() {
     setActionResult(null);
     setError('');
     try {
-      const res = await fetch(`${API_BASE}/api/admin/reindex`, { method: 'POST' });
+      const res = await fetch(`${API_BASE}/api/admin/reindex`, {
+        method: 'POST',
+        headers: authHeaders(),
+      });
       const json = await res.json();
+      if (res.status === 401 || res.status === 403) {
+        setAuthNeeded(true);
+      }
       if (!res.ok) throw new Error(json.error || 'Reindex failed');
       setActionResult({ type: 'reindex', data: json });
       await loadStats();
@@ -136,6 +191,35 @@ export default function AdminDashboard() {
           <div className="rounded-[3px] border border-accent/40 bg-surface px-4 py-3 text-sm text-accent">
             {error}
           </div>
+        )}
+
+        {authNeeded && (
+          <form
+            onSubmit={handleUnlock}
+            className="max-w-md rounded-[3px] border border-rule bg-surface p-5"
+          >
+            <h2 className="font-serif text-lg text-ink">Admin Authentication</h2>
+            <p className="mt-1 text-xs leading-relaxed text-muted">
+              Enter your <code className="font-mono text-[11px]">ADMIN_API_KEY</code> from{' '}
+              <code className="font-mono text-[11px]">.env</code>. It is kept only in this browser
+              tab&apos;s session storage.
+            </p>
+            <div className="mt-4 flex gap-2">
+              <input
+                type="password"
+                value={keyInput}
+                onChange={(e) => setKeyInput(e.target.value)}
+                placeholder="Paste ADMIN_API_KEY"
+                className="flex-1 rounded-[3px] border border-rule bg-paper/40 px-3 py-2 font-mono text-xs text-ink outline-none focus:border-ink focus:bg-surface"
+              />
+              <button
+                type="submit"
+                className="rounded-[3px] bg-ink px-4 py-2 text-xs font-medium text-white hover:bg-[#3A3A3A]"
+              >
+                Unlock
+              </button>
+            </div>
+          </form>
         )}
 
         {/* Flat Hairline KPI Ledger */}
